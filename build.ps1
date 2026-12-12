@@ -1,7 +1,7 @@
 # Build the single-file decryptor: dist\esafe-decrypt.exe
-# By default embeds esafe-key.bin from this directory; use -NoKey to ship without it
-# (the exe then reads esafe-key.bin from its own directory at runtime).
-param([switch]$NoKey)
+# By default the exe carries no key and reads esafe-key.bin from its own directory at runtime.
+# Use -WithKey only for a private build that embeds esafe-key.bin (do not publish it).
+param([switch]$WithKey)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -19,7 +19,7 @@ New-Item -ItemType Directory -Force $dist | Out-Null
 
 $keyFile = Join-Path $root 'esafe-key.bin'
 $keyExpr = 'null'
-if (-not $NoKey) {
+if ($WithKey) {
     if (-not (Test-Path $keyFile)) { throw "Missing key file: $keyFile" }
     $key = [IO.File]::ReadAllBytes($keyFile)
     if ($key.Length -ne 512) { throw "Key length is not 512 bytes: $($key.Length)" }

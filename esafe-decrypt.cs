@@ -1,5 +1,5 @@
 // 亿赛通（E-SafeNet）LZO 模式离线解密小工具 —— 单文件 C# WinForms，兼容 .NET Framework 4.x。
-// 编译：powershell -File build-esafe.ps1（由脚本把 esafe-key.bin 内嵌进 exe）
+// 编译：powershell -File build.ps1（默认不内嵌密钥；-WithKey 可内嵌，仅限自用）
 // 用法：拖入加密文件/文件夹，或 esafe-decrypt.exe <文件或目录>...
 
 using System;
@@ -14,10 +14,14 @@ internal static class EsafeCrypto
 {
     private const int Block = 512;
 
+    internal static string KeyPath()
+    {
+        return Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "esafe-key.bin");
+    }
+
     internal static byte[] LoadKey()
     {
-        string dir = Path.GetDirectoryName(Application.ExecutablePath);
-        string side = Path.Combine(dir, "esafe-key.bin");
+        string side = KeyPath();
         if (File.Exists(side))
         {
             byte[] k = File.ReadAllBytes(side);
@@ -25,6 +29,19 @@ internal static class EsafeCrypto
         }
         if (KeyData.Key != null && KeyData.Key.Length == Block) return KeyData.Key;
         return null;
+    }
+
+    // 由同源的「明文 + 密文」对恢复密钥；第 2、3 块相互校验确认同源
+    internal static byte[] RecoverKey(byte[] plain, byte[] cipher)
+    {
+        if (plain.Length < 3 * Block || cipher.Length < 3 * Block)
+            throw new InvalidDataException("文件过小：至少需要 3 个 512 字节块（1536 字节）");
+        byte[] key = new byte[Block];
+        for (int i = 0; i < Block; i++) key[i] = (byte)(plain[Block + i] ^ cipher[Block + i]);
+        for (int i = 0; i < Block; i++)
+            if ((byte)(plain[2 * Block + i] ^ cipher[2 * Block + i]) != key[i])
+                throw new InvalidDataException("密钥校验失败：两个文件不同源（明文与密文不匹配）");
+        return key;
     }
 
     internal static byte[] Decrypt(byte[] cipher, byte[] key)
@@ -270,6 +287,8 @@ internal sealed class MainForm : Form
         var buttons = new Panel { Dock = DockStyle.Bottom, Height = 36, Padding = new Padding(8, 5, 8, 5) };
         var pick = new Button { Text = "选择文件…", Dock = DockStyle.Left, Width = 110 };
         pick.Click += OnPick;
+        var recover = new Button { Text = "恢复密钥…", Dock = DockStyle.Right, Width = 100 };
+        recover.Click += OnRecover;
         var tip = new Label
         {
             Dock = DockStyle.Fill,
@@ -280,6 +299,7 @@ internal sealed class MainForm : Form
         };
         buttons.Controls.Add(tip);
         buttons.Controls.Add(pick);
+        buttons.Controls.Add(recover);
 
         status = new Label { Dock = DockStyle.Bottom, Height = 22, Text = "", Padding = new Padding(9, 4, 0, 0) };
 
@@ -306,7 +326,7 @@ internal sealed class MainForm : Form
         {
             if (args.Length > 0) Run(args);
             else if (EsafeCrypto.LoadKey() == null)
-                status.Text = "未找到密钥：请把 esafe-key.bin 放在程序旁边";
+                status.Text = "未找到密钥：点「恢复密钥…」生成，或把 esafe-key.bin 放在程序旁边";
         };
     }
 
@@ -328,6 +348,35 @@ internal sealed class MainForm : Form
             if (dlg.ShowDialog(this) == DialogResult.OK) Run(dlg.FileNames);
     }
 
+    private void OnRecover(object sender, EventArgs e)
+    {
+        if (busy) return;
+        string plain = PickFile("选择明文文件（原始的、未加密的文件）");
+        if (plain == null) return;
+        string cipher = PickFile("选择它对应的加密文件");
+        if (cipher == null) return;
+        try
+        {
+            byte[] key = EsafeCrypto.RecoverKey(File.ReadAllBytes(plain), File.ReadAllBytes(cipher));
+            string path = EsafeCrypto.KeyPath();
+            File.WriteAllBytes(path, key);
+            log.AppendText("✓ 密钥已保存：" + path + Environment.NewLine);
+            log.SelectionStart = log.TextLength;
+            log.ScrollToCaret();
+            status.Text = "密钥已保存并载入，可开始解密";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "恢复密钥失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private string PickFile(string title)
+    {
+        using (var dlg = new OpenFileDialog { Title = title })
+            return dlg.ShowDialog(this) == DialogResult.OK ? dlg.FileName : null;
+    }
+
     private void Run(string[] paths)
     {
         if (busy) return;
@@ -335,7 +384,7 @@ internal sealed class MainForm : Form
         if (key == null)
         {
             MessageBox.Show(this,
-                "未找到密钥：请把 esafe-key.bin 放在程序同一目录。",
+                "未找到密钥：请先点「恢复密钥…」生成，或把 esafe-key.bin 放在程序同一目录。",
                 "亿赛通解密", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }

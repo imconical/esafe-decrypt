@@ -4,13 +4,15 @@
 
 ## 用法
 
-`dist/esafe-decrypt.exe`（C# / .NET Framework 4.x，约 13 KB，单文件、内嵌密钥）：
+`dist/esafe-decrypt.exe`（C# / .NET Framework 4.x，单文件，不含密钥）：
 
-- 拖入加密文件或文件夹（可多选、可递归），结果写在原位置，文件名带「已解密」；
-- 或命令行：`esafe-decrypt.exe <文件或目录>...`；
-- 已解密的文件自动跳过；非加密文件逐个报错，不影响其余文件。
+1. 首次使用点「恢复密钥…」，依次选择任意一对同源的「明文文件」和「加密文件」；密钥保存为 exe 同目录的 `esafe-key.bin`，之后自动复用；
+2. 拖入加密文件或文件夹（可多选、可递归），结果写在原位置，文件名带「已解密」；
+3. 也可命令行：`esafe-decrypt.exe <文件或目录>...`。
 
-Python 版（可离线恢复密钥）：
+已解密的文件自动跳过；非加密文件逐个报错，不影响其余文件。
+
+Python 版（同样可离线恢复密钥）：
 
 ```bash
 pip install lzokay
@@ -21,11 +23,11 @@ python esafe-decrypt.py decrypt key.bin <密文> <输出>
 ## 构建
 
 ```powershell
-powershell -File build.ps1          # 内嵌 esafe-key.bin，生成 dist/esafe-decrypt.exe
-powershell -File build.ps1 -NoKey   # 不内嵌，运行时读取 exe 同目录的 esafe-key.bin
+powershell -File build.ps1           # 不内嵌密钥，生成 dist/esafe-decrypt.exe
+powershell -File build.ps1 -WithKey  # 内嵌本目录的 esafe-key.bin（仅供自用，不要发布）
 ```
 
-需要 512 字节的 `esafe-key.bin`：密钥全公司通用，可从任意同源「明文 + 密文」文件对恢复后放入本目录。带内嵌密钥的 exe 等同于携带密钥，不要外传或提交；`esafe-key.bin` 与 `dist/` 均被 git 忽略。
+密钥为 512 字节、同一部署内通用，由使用者用「恢复密钥…」从自己有权访问的文件对生成。本仓库不提供密钥；`esafe-key.bin` 与 `dist/` 均被 git 忽略。
 
 ## 格式
 
